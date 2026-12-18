@@ -1,0 +1,6 @@
+{
+  "name": "SHREEJI Client Order Portal",
+  "description": "Radiopharmaceutical daily order placement, revision tracking, and supply-chain management portal for Shreeji Imaging and Diagnostics Centre Pvt. Ltd.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

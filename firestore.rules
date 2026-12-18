@@ -1,0 +1,447 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // Global default-deny safety net
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // -------------------------------------------------------------------------
+    // Global Helpers
+    // -------------------------------------------------------------------------
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isVerifiedUser() {
+      return isSignedIn() && request.auth.token.email_verified == true;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function isAdmin() {
+      return isVerifiedUser() && (
+        request.auth.token.email == 'najaruddinmansoor785@gmail.com' ||
+        exists(/databases/$(database)/documents/admins/$(request.auth.uid))
+      );
+    }
+
+    function isActiveClient() {
+      return isVerifiedUser() &&
+        exists(/databases/$(database)/documents/clients/$(request.auth.uid)) &&
+        get(/databases/$(database)/documents/clients/$(request.auth.uid)).data.status == 'active';
+    }
+
+    // -------------------------------------------------------------------------
+    // Validation Blueprints
+    // -------------------------------------------------------------------------
+    function isValidAdmin(data) {
+      return data.keys().hasAll(['uid', 'email', 'name', 'createdAt']) &&
+        data.keys().hasOnly(['uid', 'email', 'name', 'createdAt']) &&
+        isValidId(data.uid) &&
+        data.email is string && data.email.size() >= 3 && data.email.size() <= 150 &&
+        data.name is string && data.name.size() >= 1 && data.name.size() <= 100 &&
+        data.createdAt is timestamp;
+    }
+
+    function isValidClient(data) {
+      return data.keys().hasAll(['uid', 'clientId', 'clientName', 'mobileNumber', 'email', 'status', 'allowMobileEdit', 'createdAt', 'updatedAt']) &&
+        data.keys().hasOnly(['uid', 'clientId', 'clientName', 'mobileNumber', 'email', 'status', 'allowMobileEdit', 'createdAt', 'updatedAt']) &&
+        isValidId(data.uid) &&
+        isValidId(data.clientId) && data.clientId.size() >= 3 && data.clientId.size() <= 32 &&
+        data.clientName is string && data.clientName.size() >= 2 && data.clientName.size() <= 120 &&
+        data.mobileNumber is string && data.mobileNumber.size() >= 10 && data.mobileNumber.size() <= 16 && data.mobileNumber.matches('^[0-9+\\-\\s]{10,16}$') &&
+        data.email is string && data.email.size() >= 3 && data.email.size() <= 150 &&
+        data.status in ['active', 'deactivated'] &&
+        data.allowMobileEdit is bool &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidProduct(data) {
+      return data.keys().hasAll(['productId', 'name', 'code', 'isotope', 'defaultUnit', 'active', 'createdAt', 'updatedAt']) &&
+        data.keys().hasOnly(['productId', 'name', 'code', 'isotope', 'defaultUnit', 'active', 'createdAt', 'updatedAt']) &&
+        isValidId(data.productId) && data.productId.size() <= 64 &&
+        data.name is string && data.name.size() >= 2 && data.name.size() <= 80 &&
+        data.code is string && data.code.size() >= 2 && data.code.size() <= 32 &&
+        data.isotope is string && data.isotope.size() >= 2 && data.isotope.size() <= 60 &&
+        data.defaultUnit in ['mCi', 'Dose'] &&
+        data.active is bool &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidOrderStatus(status) {
+      return status in [
+        'Submitted',
+        'Under Review',
+        'Confirmed',
+        'Production Planned',
+        'Dispatched',
+        'Delivered',
+        'Cancellation Requested',
+        'Cancelled',
+        'Rejected'
+      ];
+    }
+
+    function isOrderLockedForClient(status) {
+      return status in ['Production Planned', 'Dispatched', 'Delivered', 'Cancelled', 'Rejected'];
+    }
+
+    function isValidLotMap(lot) {
+      return lot is map &&
+        lot.keys().hasAll(['lotNumber', 'quantity', 'unit', 'product', 'calibrationTime']) &&
+        lot.keys().hasOnly(['lotNumber', 'quantity', 'unit', 'product', 'calibrationTime']) &&
+        lot.lotNumber is int && lot.lotNumber >= 1 && lot.lotNumber <= 6 &&
+        (lot.quantity is int || lot.quantity is float) && lot.quantity > 0 && lot.quantity <= 100000 &&
+        lot.unit in ['mCi', 'Dose'] &&
+        lot.product is string && lot.product.size() >= 2 && lot.product.size() <= 80 &&
+        lot.calibrationTime is string && lot.calibrationTime.size() <= 10 &&
+        (lot.calibrationTime == '' || lot.calibrationTime.matches('^([01]\\d|2[0-3]):([0-5]\\d)$'));
+    }
+
+    function isValidOrder(data) {
+      return data.keys().hasAll([
+          'orderId', 'clientUid', 'clientId', 'clientName', 'mobileNumber',
+          'orderDate', 'submissionDate', 'submissionTime', 'submittedAt', 'updatedAt',
+          'status', 'totalLots', 'lots', 'cancellationReason', 'rejectionReason',
+          'adminNotes', 'revisionCount', 'sheetsSyncStatus', 'sheetsSyncError', 'sheetsSyncedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'orderId', 'clientUid', 'clientId', 'clientName', 'mobileNumber',
+          'orderDate', 'submissionDate', 'submissionTime', 'submittedAt', 'updatedAt',
+          'status', 'totalLots', 'lots', 'additionalRemark', 'cancellationReason', 'rejectionReason',
+          'adminNotes', 'revisionCount', 'sheetsSyncStatus', 'sheetsSyncError', 'sheetsSyncedAt'
+        ]) &&
+        isValidId(data.orderId) && data.orderId.size() >= 6 && data.orderId.size() <= 40 &&
+        isValidId(data.clientUid) &&
+        isValidId(data.clientId) && data.clientId.size() >= 3 && data.clientId.size() <= 32 &&
+        data.clientName is string && data.clientName.size() >= 2 && data.clientName.size() <= 120 &&
+        data.mobileNumber is string && data.mobileNumber.size() >= 10 && data.mobileNumber.size() <= 16 && data.mobileNumber.matches('^[0-9+\\-\\s]{10,16}$') &&
+        data.orderDate is string && data.orderDate.size() == 10 && data.orderDate.matches('^\\d{4}-\\d{2}-\\d{2}$') &&
+        data.submissionDate is string && data.submissionDate.size() == 10 &&
+        data.submissionTime is string && data.submissionTime.size() >= 5 && data.submissionTime.size() <= 12 &&
+        data.submittedAt is timestamp &&
+        data.updatedAt is timestamp &&
+        isValidOrderStatus(data.status) &&
+        data.totalLots is int && data.totalLots >= 1 && data.totalLots <= 6 &&
+        data.lots is list && data.lots.size() >= 1 && data.lots.size() <= 6 && data.lots.size() == data.totalLots &&
+        isValidLotMap(data.lots[0]) &&
+        (data.lots.size() < 2 || isValidLotMap(data.lots[1])) &&
+        (data.lots.size() < 3 || isValidLotMap(data.lots[2])) &&
+        (data.lots.size() < 4 || isValidLotMap(data.lots[3])) &&
+        (data.lots.size() < 5 || isValidLotMap(data.lots[4])) &&
+        (data.lots.size() < 6 || isValidLotMap(data.lots[5])) &&
+        (!('additionalRemark' in data) || (data.additionalRemark is string && data.additionalRemark.size() <= 500)) &&
+        data.cancellationReason is string && data.cancellationReason.size() <= 500 &&
+        data.rejectionReason is string && data.rejectionReason.size() <= 500 &&
+        data.adminNotes is string && data.adminNotes.size() <= 500 &&
+        data.revisionCount is int && data.revisionCount >= 0 && data.revisionCount <= 1000 &&
+        data.sheetsSyncStatus in ['pending', 'synced', 'failed'] &&
+        data.sheetsSyncError is string && data.sheetsSyncError.size() <= 500 &&
+        data.sheetsSyncedAt is string && data.sheetsSyncedAt.size() <= 40;
+    }
+
+    function isValidAuditLog(data) {
+      return data.keys().hasAll([
+          'logId', 'orderId', 'clientUid', 'clientId', 'actorUid',
+          'actorRole', 'action', 'summary', 'oldData', 'newData', 'timestamp'
+        ]) &&
+        data.keys().hasOnly([
+          'logId', 'orderId', 'clientUid', 'clientId', 'actorUid',
+          'actorRole', 'action', 'summary', 'oldData', 'newData', 'timestamp'
+        ]) &&
+        isValidId(data.logId) &&
+        isValidId(data.orderId) && data.orderId.size() >= 6 && data.orderId.size() <= 40 &&
+        isValidId(data.clientUid) &&
+        isValidId(data.clientId) && data.clientId.size() >= 3 && data.clientId.size() <= 32 &&
+        isValidId(data.actorUid) &&
+        data.actorRole in ['client', 'admin'] &&
+        data.action in [
+          'ORDER_CREATED', 'ORDER_UPDATED', 'CANCELLATION_REQUESTED',
+          'ORDER_CONFIRMED', 'ORDER_REJECTED', 'PRODUCTION_PLANNED',
+          'ORDER_DISPATCHED', 'ORDER_DELIVERED', 'CANCELLATION_APPROVED',
+          'CANCELLATION_REJECTED'
+        ] &&
+        data.summary is string && data.summary.size() >= 1 && data.summary.size() <= 300 &&
+        data.oldData is map &&
+        data.newData is map &&
+        data.timestamp is timestamp;
+    }
+
+    function isValidNotification(data) {
+      return data.keys().hasAll([
+          'notifId', 'recipientUid', 'orderId', 'title', 'message',
+          'type', 'whatsappPayloadPreview', 'read', 'createdAt'
+        ]) &&
+        data.keys().hasOnly([
+          'notifId', 'recipientUid', 'orderId', 'title', 'message',
+          'type', 'whatsappPayloadPreview', 'read', 'createdAt'
+        ]) &&
+        isValidId(data.notifId) &&
+        isValidId(data.recipientUid) &&
+        isValidId(data.orderId) && data.orderId.size() >= 6 && data.orderId.size() <= 40 &&
+        data.title is string && data.title.size() >= 1 && data.title.size() <= 120 &&
+        data.message is string && data.message.size() >= 1 && data.message.size() <= 400 &&
+        data.type in ['info', 'success', 'warning', 'error'] &&
+        data.whatsappPayloadPreview is map &&
+        data.read is bool &&
+        data.createdAt is timestamp;
+    }
+
+    function isValidSetting(data) {
+      return data.keys().hasAll(['settingId']) &&
+        data.settingId is string && data.settingId.size() >= 1 && data.settingId.size() <= 64 &&
+        data.keys().size() <= 12;
+    }
+
+    // -------------------------------------------------------------------------
+    // Health Probe (No PII)
+    // -------------------------------------------------------------------------
+    match /test/connection {
+      allow get: if true;
+      allow list, write: if false;
+    }
+
+    // -------------------------------------------------------------------------
+    // Admins Collection
+    // -------------------------------------------------------------------------
+    match /admins/{adminUid} {
+      allow get: if isValidId(adminUid) && (isAdmin() || (isVerifiedUser() && request.auth.uid == adminUid));
+      allow list: if isAdmin();
+      allow create, update: if isValidId(adminUid) && isAdmin() && isValidAdmin(incoming()) && incoming().uid == adminUid;
+      allow delete: if isValidId(adminUid) && isAdmin();
+    }
+
+    // -------------------------------------------------------------------------
+    // Clients Collection (PII Restricted to Owner or Admin)
+    // -------------------------------------------------------------------------
+    match /clients/{clientUid} {
+      allow get: if isValidId(clientUid) && (isAdmin() || (isVerifiedUser() && request.auth.uid == clientUid));
+      allow list: if isAdmin();
+      allow create: if isValidId(clientUid) &&
+        isVerifiedUser() &&
+        isValidClient(incoming()) &&
+        incoming().uid == clientUid &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time &&
+        (
+          isAdmin() ||
+          (
+            request.auth.uid == clientUid &&
+            incoming().status == 'active' &&
+            incoming().allowMobileEdit == false
+          )
+        );
+      allow update: if isValidId(clientUid) &&
+        isAdmin() &&
+        isValidClient(incoming()) &&
+        incoming().uid == existing().uid &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().updatedAt == request.time;
+      allow delete: if false;
+    }
+
+    // -------------------------------------------------------------------------
+    // Products Master Collection
+    // -------------------------------------------------------------------------
+    match /products/{productId} {
+      allow get: if isValidId(productId) && isVerifiedUser();
+      allow list: if isVerifiedUser();
+      allow create: if isValidId(productId) &&
+        isAdmin() &&
+        isValidProduct(incoming()) &&
+        incoming().productId == productId &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time;
+      allow update: if isValidId(productId) &&
+        isAdmin() &&
+        isValidProduct(incoming()) &&
+        incoming().productId == existing().productId &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().updatedAt == request.time;
+      allow delete: if isValidId(productId) && isAdmin();
+    }
+
+    // -------------------------------------------------------------------------
+    // Portal & Sheets Settings Collection
+    // -------------------------------------------------------------------------
+    match /settings/{settingId} {
+      allow get: if isValidId(settingId) && (
+        isAdmin() ||
+        (isVerifiedUser() && (settingId == 'portal' || settingId == 'webhookConfig'))
+      );
+      allow list: if isAdmin();
+      allow create, update: if isValidId(settingId) &&
+        isAdmin() &&
+        isValidSetting(incoming()) &&
+        incoming().settingId == settingId;
+      allow delete: if false;
+    }
+
+    // -------------------------------------------------------------------------
+    // Orders Collection (Strict Client Ownership + Tiered Admin Overrides)
+    // -------------------------------------------------------------------------
+    match /orders/{orderId} {
+      allow get: if isValidId(orderId) && (
+        isAdmin() ||
+        (isVerifiedUser() && existing().clientUid == request.auth.uid)
+      );
+
+      allow list: if isAdmin() || (
+        isVerifiedUser() && resource.data.clientUid == request.auth.uid
+      );
+
+      allow create: if isValidId(orderId) &&
+        isVerifiedUser() &&
+        isValidOrder(incoming()) &&
+        incoming().orderId == orderId &&
+        incoming().clientUid == request.auth.uid &&
+        incoming().status == 'Submitted' &&
+        incoming().revisionCount == 0 &&
+        incoming().cancellationReason == '' &&
+        incoming().rejectionReason == '' &&
+        incoming().adminNotes == '' &&
+        incoming().submittedAt == request.time &&
+        incoming().updatedAt == request.time &&
+        isActiveClient() &&
+        incoming().clientId == get(/databases/$(database)/documents/clients/$(request.auth.uid)).data.clientId;
+
+      allow update: if isValidId(orderId) &&
+        isVerifiedUser() &&
+        isValidOrder(incoming()) &&
+        incoming().orderId == existing().orderId &&
+        incoming().clientUid == existing().clientUid &&
+        incoming().clientId == existing().clientId &&
+        incoming().clientName == existing().clientName &&
+        incoming().submissionDate == existing().submissionDate &&
+        incoming().submissionTime == existing().submissionTime &&
+        incoming().submittedAt == existing().submittedAt &&
+        (
+          // Tier 1: Administrator actions (confirm, reject, production lock, dispatch, cancel approval, Sheets sync)
+          (
+            isAdmin() &&
+            incoming().diff(existing()).affectedKeys().hasOnly([
+              'status', 'rejectionReason', 'adminNotes', 'updatedAt',
+              'sheetsSyncStatus', 'sheetsSyncError', 'sheetsSyncedAt'
+            ])
+          )
+          ||
+          // Tier 2A: Client Order Update (only when not locked/terminal)
+          (
+            existing().clientUid == request.auth.uid &&
+            isActiveClient() &&
+            !isOrderLockedForClient(existing().status) &&
+            existing().status in ['Submitted', 'Under Review', 'Confirmed'] &&
+            incoming().diff(existing()).affectedKeys().hasOnly([
+              'lots', 'totalLots', 'mobileNumber', 'additionalRemark', 'updatedAt', 'revisionCount', 'sheetsSyncStatus'
+            ]) &&
+            incoming().status == existing().status &&
+            incoming().revisionCount == existing().revisionCount + 1 &&
+            incoming().updatedAt == request.time
+          )
+          ||
+          // Tier 2B: Client Cancellation Request (never deletes order)
+          (
+            existing().clientUid == request.auth.uid &&
+            isActiveClient() &&
+            !isOrderLockedForClient(existing().status) &&
+            existing().status in ['Submitted', 'Under Review', 'Confirmed'] &&
+            incoming().diff(existing()).affectedKeys().hasOnly([
+              'status', 'cancellationReason', 'updatedAt', 'sheetsSyncStatus'
+            ]) &&
+            incoming().status == 'Cancellation Requested' &&
+            incoming().cancellationReason.size() >= 3 &&
+            incoming().updatedAt == request.time
+          )
+        );
+
+      // Orders are never permanently deleted
+      allow delete: if false;
+    }
+
+    // -------------------------------------------------------------------------
+    // Audit Logs Collection (Immutable)
+    // -------------------------------------------------------------------------
+    match /auditLogs/{logId} {
+      allow get: if isValidId(logId) && (
+        isAdmin() ||
+        (isVerifiedUser() && existing().clientUid == request.auth.uid)
+      );
+
+      allow list: if isAdmin() || (
+        isVerifiedUser() && resource.data.clientUid == request.auth.uid
+      );
+
+      allow create: if isValidId(logId) &&
+        isVerifiedUser() &&
+        isValidAuditLog(incoming()) &&
+        incoming().logId == logId &&
+        incoming().actorUid == request.auth.uid &&
+        incoming().timestamp == request.time &&
+        (
+          isAdmin() ||
+          (
+            incoming().actorRole == 'client' &&
+            incoming().clientUid == request.auth.uid &&
+            existsAfter(/databases/$(database)/documents/orders/$(incoming().orderId)) &&
+            getAfter(/databases/$(database)/documents/orders/$(incoming().orderId)).data.clientUid == request.auth.uid
+          )
+        );
+
+      allow update, delete: if false;
+    }
+
+    // -------------------------------------------------------------------------
+    // Notifications Collection
+    // -------------------------------------------------------------------------
+    match /notifications/{notifId} {
+      allow get: if isValidId(notifId) && (
+        isAdmin() ||
+        (isVerifiedUser() && existing().recipientUid == request.auth.uid)
+      );
+
+      allow list: if isAdmin() || (
+        isVerifiedUser() && resource.data.recipientUid == request.auth.uid
+      );
+
+      allow create: if isValidId(notifId) &&
+        isVerifiedUser() &&
+        isValidNotification(incoming()) &&
+        incoming().notifId == notifId &&
+        incoming().createdAt == request.time &&
+        (
+          isAdmin() ||
+          (
+            (incoming().recipientUid == request.auth.uid || incoming().recipientUid == 'ADMIN') &&
+            existsAfter(/databases/$(database)/documents/orders/$(incoming().orderId)) &&
+            getAfter(/databases/$(database)/documents/orders/$(incoming().orderId)).data.clientUid == request.auth.uid
+          )
+        );
+
+      allow update: if isValidId(notifId) &&
+        isVerifiedUser() &&
+        isValidNotification(incoming()) &&
+        incoming().diff(existing()).affectedKeys().hasOnly(['read']) &&
+        (
+          isAdmin() ||
+          existing().recipientUid == request.auth.uid
+        );
+
+      allow delete: if false;
+    }
+  }
+}

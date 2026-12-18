@@ -1,0 +1,438 @@
+{
+  "entities": {
+    "Client": {
+      "title": "Client",
+      "description": "Registered hospital or diagnostic centre account associated with a Firebase Auth UID.",
+      "type": "object",
+      "properties": {
+        "uid": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "description": "Firebase Authentication user UID."
+        },
+        "clientId": {
+          "type": "string",
+          "minLength": 3,
+          "maxLength": 32,
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "description": "Human-readable Shreeji Client ID (e.g., SHJ-CL-1001)."
+        },
+        "clientName": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 120,
+          "description": "Registered hospital or diagnostic centre name."
+        },
+        "mobileNumber": {
+          "type": "string",
+          "minLength": 10,
+          "maxLength": 16,
+          "pattern": "^[0-9+\\-\\s]{10,16}$",
+          "description": "Registered primary contact mobile number."
+        },
+        "email": {
+          "type": "string",
+          "format": "email",
+          "minLength": 3,
+          "maxLength": 150,
+          "description": "Registered email address."
+        },
+        "status": {
+          "type": "string",
+          "enum": ["active", "deactivated"],
+          "description": "Account activation status controlled by administrator."
+        },
+        "allowMobileEdit": {
+          "type": "boolean",
+          "description": "Whether this client is allowed to edit mobile number during order placement."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server creation timestamp."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server last update timestamp."
+        }
+      },
+      "required": ["uid", "clientId", "clientName", "mobileNumber", "email", "status", "allowMobileEdit", "createdAt", "updatedAt"]
+    },
+    "Admin": {
+      "title": "Admin",
+      "description": "Administrator access grant document keyed by UID.",
+      "type": "object",
+      "properties": {
+        "uid": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "email": {
+          "type": "string",
+          "minLength": 3,
+          "maxLength": 150
+        },
+        "name": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 100
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["uid", "email", "name", "createdAt"]
+    },
+    "Product": {
+      "title": "Product",
+      "description": "Radiopharmaceutical product master managed by Shreeji administrators.",
+      "type": "object",
+      "properties": {
+        "productId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 64,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "name": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 80
+        },
+        "code": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 32
+        },
+        "isotope": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 60
+        },
+        "defaultUnit": {
+          "type": "string",
+          "enum": ["mCi", "Dose"]
+        },
+        "active": {
+          "type": "boolean"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["productId", "name", "code", "isotope", "defaultUnit", "active", "createdAt", "updatedAt"]
+    },
+    "Order": {
+      "title": "Order",
+      "description": "Radiopharmaceutical order containing 1 to 6 lots.",
+      "type": "object",
+      "properties": {
+        "orderId": {
+          "type": "string",
+          "minLength": 6,
+          "maxLength": 40,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "clientUid": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "clientId": {
+          "type": "string",
+          "minLength": 3,
+          "maxLength": 32,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "clientName": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 120
+        },
+        "mobileNumber": {
+          "type": "string",
+          "minLength": 10,
+          "maxLength": 16,
+          "pattern": "^[0-9+\\-\\s]{10,16}$"
+        },
+        "orderDate": {
+          "type": "string",
+          "minLength": 10,
+          "maxLength": 10,
+          "pattern": "^\\d{4}-\\d{2}-\\d{2}$"
+        },
+        "submissionDate": {
+          "type": "string",
+          "minLength": 10,
+          "maxLength": 10
+        },
+        "submissionTime": {
+          "type": "string",
+          "minLength": 5,
+          "maxLength": 12
+        },
+        "submittedAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "status": {
+          "type": "string",
+          "enum": [
+            "Submitted",
+            "Under Review",
+            "Confirmed",
+            "Production Planned",
+            "Dispatched",
+            "Delivered",
+            "Cancellation Requested",
+            "Cancelled",
+            "Rejected"
+          ]
+        },
+        "totalLots": {
+          "type": "integer",
+          "description": "Must be between 1 and 6."
+        },
+        "lots": {
+          "type": "array",
+          "description": "Bounded array of 1 to 6 radiopharmaceutical lots."
+        },
+        "cancellationReason": {
+          "type": "string",
+          "maxLength": 500
+        },
+        "additionalRemark": {
+          "type": "string",
+          "maxLength": 500,
+          "description": "Optional remark, e.g. hospital branch name when placing orders for multiple hospitals."
+        },
+        "rejectionReason": {
+          "type": "string",
+          "maxLength": 500
+        },
+        "adminNotes": {
+          "type": "string",
+          "maxLength": 500
+        },
+        "revisionCount": {
+          "type": "integer"
+        },
+        "sheetsSyncStatus": {
+          "type": "string",
+          "enum": ["pending", "synced", "failed"]
+        },
+        "sheetsSyncError": {
+          "type": "string",
+          "maxLength": 500
+        },
+        "sheetsSyncedAt": {
+          "type": "string",
+          "maxLength": 40
+        }
+      },
+      "required": [
+        "orderId",
+        "clientUid",
+        "clientId",
+        "clientName",
+        "mobileNumber",
+        "orderDate",
+        "submissionDate",
+        "submissionTime",
+        "submittedAt",
+        "updatedAt",
+        "status",
+        "totalLots",
+        "lots",
+        "cancellationReason",
+        "rejectionReason",
+        "adminNotes",
+        "revisionCount",
+        "sheetsSyncStatus",
+        "sheetsSyncError",
+        "sheetsSyncedAt"
+      ]
+    },
+    "AuditLog": {
+      "title": "AuditLog",
+      "description": "Immutable revision, status, and cancellation audit trail for orders.",
+      "type": "object",
+      "properties": {
+        "logId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "orderId": {
+          "type": "string",
+          "minLength": 6,
+          "maxLength": 40,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "clientUid": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "clientId": {
+          "type": "string",
+          "minLength": 3,
+          "maxLength": 32,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "actorUid": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "actorRole": {
+          "type": "string",
+          "enum": ["client", "admin"]
+        },
+        "action": {
+          "type": "string",
+          "enum": [
+            "ORDER_CREATED",
+            "ORDER_UPDATED",
+            "CANCELLATION_REQUESTED",
+            "ORDER_CONFIRMED",
+            "ORDER_REJECTED",
+            "PRODUCTION_PLANNED",
+            "ORDER_DISPATCHED",
+            "ORDER_DELIVERED",
+            "CANCELLATION_APPROVED",
+            "CANCELLATION_REJECTED"
+          ]
+        },
+        "summary": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 300
+        },
+        "oldData": {
+          "type": "object"
+        },
+        "newData": {
+          "type": "object"
+        },
+        "timestamp": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["logId", "orderId", "clientUid", "clientId", "actorUid", "actorRole", "action", "summary", "oldData", "newData", "timestamp"]
+    },
+    "Notification": {
+      "title": "Notification",
+      "description": "In-app notification and WhatsApp Business API template preview payload.",
+      "type": "object",
+      "properties": {
+        "notifId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "recipientUid": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "orderId": {
+          "type": "string",
+          "minLength": 6,
+          "maxLength": 40,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "title": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 120
+        },
+        "message": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 400
+        },
+        "type": {
+          "type": "string",
+          "enum": ["info", "success", "warning", "error"]
+        },
+        "whatsappPayloadPreview": {
+          "type": "object"
+        },
+        "read": {
+          "type": "boolean"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["notifId", "recipientUid", "orderId", "title", "message", "type", "whatsappPayloadPreview", "read", "createdAt"]
+    },
+    "PortalSetting": {
+      "title": "PortalSetting",
+      "description": "Portal configuration and Google Sheets linkage settings.",
+      "type": "object",
+      "properties": {
+        "settingId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 64
+        }
+      },
+      "required": ["settingId"]
+    }
+  },
+  "firestore": {
+    "/admins/{adminUid}": {
+      "schema": { "$ref": "#/entities/Admin" },
+      "description": "Explicit administrator accounts."
+    },
+    "/clients/{clientUid}": {
+      "schema": { "$ref": "#/entities/Client" },
+      "description": "Registered hospital and diagnostic centre client profiles."
+    },
+    "/products/{productId}": {
+      "schema": { "$ref": "#/entities/Product" },
+      "description": "Radiopharmaceutical product master list."
+    },
+    "/orders/{orderId}": {
+      "schema": { "$ref": "#/entities/Order" },
+      "description": "Client radiopharmaceutical orders with 1 to 6 lots."
+    },
+    "/auditLogs/{logId}": {
+      "schema": { "$ref": "#/entities/AuditLog" },
+      "description": "Immutable order audit trail."
+    },
+    "/notifications/{notifId}": {
+      "schema": { "$ref": "#/entities/Notification" },
+      "description": "In-app notifications and WhatsApp payload templates."
+    },
+    "/settings/{settingId}": {
+      "schema": { "$ref": "#/entities/PortalSetting" },
+      "description": "Portal rules and Google Sheets sync configuration."
+    }
+  }
+}
