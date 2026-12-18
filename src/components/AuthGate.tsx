@@ -10,9 +10,13 @@ import {
   CheckCircle2,
   AlertCircle,
   RefreshCw,
+  Copy,
+  Check,
+  ExternalLink,
 } from 'lucide-react';
 import { BrandMark } from './BrandMark';
 import {
+  FIREBASE_PROJECT_ID,
   signInWithGooglePopup,
   signInWithEmail,
   registerWithEmail,
@@ -44,19 +48,30 @@ export const AuthGate: React.FC<AuthGateProps> = ({
   const [mobileNumber, setMobileNumber] = useState('');
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [unauthorizedDomainError, setUnauthorizedDomainError] = useState(false);
+  const [copiedDomain, setCopiedDomain] = useState(false);
   const [notice, setNotice] = useState<string | null>(null);
 
   const handleGoogleSignIn = async () => {
     setError(null);
+    setUnauthorizedDomainError(false);
     setNotice(null);
     setLoading(true);
     try {
       await signInWithGooglePopup();
       onGoogleSuccess?.();
     } catch (err: unknown) {
+      const code = (err as { code?: string })?.code || '';
       const msg = err instanceof Error ? err.message : 'Google Sign-In failed.';
-      if (msg.includes('popup-closed-by-user')) {
+      if (code === 'auth/unauthorized-domain' || msg.includes('auth/unauthorized-domain')) {
+        setUnauthorizedDomainError(true);
+        setError(
+          `The domain "${window.location.hostname}" is not yet added to Firebase Authorized Domains.`
+        );
+      } else if (code === 'auth/popup-closed-by-user' || msg.includes('popup-closed-by-user')) {
         setError('Sign-in popup was closed. Please try again.');
+      } else if (code === 'auth/popup-blocked' || msg.includes('popup-blocked')) {
+        setError('Sign-in popup was blocked by your browser. Please allow popups for this site and try again.');
       } else {
         setError(msg);
       }
@@ -455,9 +470,49 @@ export const AuthGate: React.FC<AuthGateProps> = ({
               </div>
 
               {error && (
-                <div className="p-3.5 rounded-lg bg-red-50 border border-red-200 text-xs text-[#B91C1C] flex items-start gap-2 leading-relaxed">
-                  <AlertCircle className="w-4 h-4 shrink-0 mt-0.5" />
-                  <span>{error}</span>
+                <div className="p-3.5 rounded-lg bg-red-50 border border-red-200 text-xs text-[#B91C1C] space-y-2 leading-relaxed">
+                  <div className="flex items-start gap-2">
+                    <AlertCircle className="w-4 h-4 shrink-0 mt-0.5" />
+                    <span>{error}</span>
+                  </div>
+                  {unauthorizedDomainError && (
+                    <div className="pl-6 space-y-2 text-neutral-700">
+                      <p>
+                        To enable Google Sign-In on this URL, add this hostname under{' '}
+                        <strong>Firebase Console → Authentication → Settings → Authorized domains</strong>:
+                      </p>
+                      <div className="flex flex-wrap items-center gap-2">
+                        <code className="px-2 py-1 rounded bg-white border border-red-200 font-mono text-[11px] text-[#222222]">
+                          {window.location.hostname}
+                        </code>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            void navigator.clipboard.writeText(window.location.hostname);
+                            setCopiedDomain(true);
+                            setTimeout(() => setCopiedDomain(false), 2000);
+                          }}
+                          className="inline-flex items-center gap-1 px-2.5 py-1 rounded bg-white border border-neutral-300 text-[11px] font-semibold text-[#222222] hover:bg-neutral-50"
+                        >
+                          {copiedDomain ? (
+                            <Check className="w-3 h-3 text-emerald-700" />
+                          ) : (
+                            <Copy className="w-3 h-3" />
+                          )}
+                          <span>{copiedDomain ? 'Copied' : 'Copy Hostname'}</span>
+                        </button>
+                        <a
+                          href={`https://console.firebase.google.com/project/${FIREBASE_PROJECT_ID}/authentication/settings`}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          className="inline-flex items-center gap-1 px-2.5 py-1 rounded bg-[#E31E24] text-white text-[11px] font-semibold hover:bg-[#C4161C]"
+                        >
+                          <span>Open Firebase Auth Settings</span>
+                          <ExternalLink className="w-3 h-3" />
+                        </a>
+                      </div>
+                    </div>
+                  )}
                 </div>
               )}
 
